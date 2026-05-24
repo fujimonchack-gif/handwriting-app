@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>手書きキャンバス</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/2.44.0/iconfont/tabler-icons.min.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f5f4f0;
+      --surface: #ffffff;
+      --border: rgba(0,0,0,0.1);
+      --border-mid: rgba(0,0,0,0.18);
+      --text: #1a1a1a;
+      --text-muted: #888;
+      --radius: 8px;
+      --radius-lg: 12px;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans JP', sans-serif;
+      background: var(--bg);
+      -webkit-text-size-adjust: 100%;
+    }
+
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+    }
+
+    /* ── Toolbar ── */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 6px 10px;
+      background: var(--surface);
+      border-bottom: 0.5px solid var(--border);
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .toolbar::-webkit-scrollbar { display: none; }
+
+    .sep {
+      width: 0.5px;
+      height: 28px;
+      background: var(--border);
+      margin: 0 5px;
+      flex-shrink: 0;
+    }
+
+    .tool-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: var(--radius);
+      border: 0.5px solid transparent;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text-muted);
+      font-size: 19px;
+      transition: background 0.12s, color 0.12s, border-color 0.12s;
+      flex-shrink: 0;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .tool-btn:hover { background: #f0efe9; color: var(--text); }
+    .tool-btn.active {
+      background: #eeede7;
+      color: var(--text);
+      border-color: var(--border-mid);
+    }
+
+    .size-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 0.5px solid var(--border-mid);
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .size-btn.active { background: #eeede7; border-color: var(--border-mid); }
+    .size-dot { border-radius: 50%; background: var(--text); pointer-events: none; }
+
+    .color-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.12s, border-color 0.12s;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    .color-btn.active {
+      border-color: var(--text);
+      transform: scale(1.18);
+    }
+
+    /* ── Canvas ── */
+    .canvas-wrap {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      touch-action: none;
+      background: #fff;
+    }
+
+    #mainCanvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+      display: block;
+    }
+
+    .eraser-cursor {
+      display: none;
+      position: absolute;
+      border: 1.5px solid #aaa;
+      border-radius: 50%;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      background: rgba(255,255,255,0.4);
+      z-index: 10;
+    }
+
+    /* ── Status bar ── */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 14px;
+      background: var(--surface);
+      border-top: 0.5px solid var(--border);
+      font-size: 12px;
+      color: var(--text-muted);
+      gap: 10px;
+    }
+
+    .palm-label {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .toggle-switch {
+      width: 34px;
+      height: 20px;
+      border-radius: 10px;
+      background: #ccc;
+      position: relative;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+    .toggle-switch.on { background: #378ADD; }
+    .toggle-knob {
+      position: absolute;
+      top: 3px; left: 3px;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      transition: left 0.2s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+    }
+    .toggle-switch.on .toggle-knob { left: 17px; }
+
+    .stroke-info { white-space: nowrap; }
+
+    .export-btn {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 12px;
+      border-radius: var(--radius);
+      border: 0.5px solid var(--border-mid);
+      background: transparent;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      color: var(--text-muted);
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      transition: background 0.12s, color 0.12s;
+    }
+    .export-btn:hover { background: #f0efe9; color: var(--text); }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="toolbar" role="toolbar" aria-label="描画ツール">
+
+    <!-- ツール選択 -->
+    <button class="tool-btn active" id="penBtn" title="ペン" aria-label="ペン">
+      <i class="ti ti-pencil"></i>
+    </button>
+    <button class="tool-btn" id="highlightBtn" title="蛍光ペン" aria-label="蛍光ペン">
+      <i class="ti ti-highlight"></i>
+    </button>
+    <button class="tool-btn" id="eraserBtn" title="消しゴム" aria-label="消しゴム">
+      <i class="ti ti-eraser"></i>
+    </button>
+
+    <div class="sep"></div>
+
+    <!-- サイズ -->
+    <button class="size-btn active" data-size="2" aria-label="細"><div class="size-dot" style="width:4px;height:4px"></div></button>
+    <button class="size-btn" data-size="5" aria-label="中細"><div class="size-dot" style="width:7px;height:7px"></div></button>
+    <button class="size-btn" data-size="10" aria-label="中"><div class="size-dot" style="width:11px;height:11px"></div></button>
+    <button class="size-btn" data-size="20" aria-label="太"><div class="size-dot" style="width:16px;height:16px"></div></button>
+
+    <div class="sep"></div>
+
+    <!-- カラー -->
+    <button class="color-btn active" data-color="#1a1a1a" style="background:#1a1a1a" aria-label="黒"></button>
+    <button class="color-btn" data-color="#E24B4A" style="background:#E24B4A" aria-label="赤"></button>
+    <button class="color-btn" data-color="#378ADD" style="background:#378ADD" aria-label="青"></button>
+    <button class="color-btn" data-color="#1D9E75" style="background:#1D9E75" aria-label="緑"></button>
+    <button class="color-btn" data-color="#EF9F27" style="background:#EF9F27" aria-label="オレンジ"></button>
+    <button class="color-btn" data-color="#D4537E" style="background:#D4537E" aria-label="ピンク"></button>
+
+    <div class="sep"></div>
+
+    <!-- 操作 -->
+    <button class="tool-btn" id="undoBtn" title="元に戻す (⌘Z)" aria-label="元に戻す">
+      <i class="ti ti-arrow-back-up"></i>
+    </button>
+    <button class="tool-btn" id="redoBtn" title="やり直し (⌘⇧Z)" aria-label="やり直し">
+      <i class="ti ti-arrow-forward-up"></i>
+    </button>
+    <button class="tool-btn" id="clearBtn" title="全消去" aria-label="全消去">
+      <i class="ti ti-trash"></i>
+    </button>
+  </div>
+
+  <div class="canvas-wrap" id="canvasWrap">
+    <canvas id="mainCanvas"></canvas>
+    <div class="eraser-cursor" id="eraserCursor"></div>
+  </div>
+
+  <div class="status-bar">
+    <label class="palm-label" aria-label="手のひら認識の切り替え">
+      <div class="toggle-switch on" id="palmToggle" role="switch" aria-checked="true" tabindex="0">
+        <div class="toggle-knob"></div>
+      </div>
+      <span>手のひら認識</span>
+    </label>
+    <span class="stroke-info" id="strokeCount">ストローク: 0</span>
+    <button class="export-btn" id="exportBtn">
+      <i class="ti ti-download" style="font-size:14px"></i>画像を保存
+    </button>
+  </div>
+</div>
+
+<script>
+(function () {
+  const canvas = document.getElementById('mainCanvas');
+  const ctx = canvas.getContext('2d');
+  const wrap = document.getElementById('canvasWrap');
+  const eraserCursor = document.getElementById('eraserCursor');
+
+  let tool = 'pen';
+  let penSize = 2;
+  let penColor = '#1a1a1a';
+  let isDrawing = false;
+  let lastX = 0, lastY = 0;
+  let strokes = [];
+  let redoStack = [];
+  let currentPath = [];
+  let palmOn = true;
+  let strokeCount = 0;
+
+  // ── Canvas resize ──
+  function resizeCanvas() {
+    const w = wrap.clientWidth;
+    const h = wrap.clientHeight;
+    const snapshot = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    canvas.width = w;
+    canvas.height = h;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+    redrawAll();
+  }
+
+  // ── Coordinate helper ──
+  function getPos(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    if (e.touches && e.touches.length > 0) {
+      const t = e.touches[0];
+      return { x: (t.clientX - rect.left) * scaleX, y: (t.clientY - rect.top) * scaleY, pressure: t.force || 0.5 };
+    }
+    return { x: (e.clientX - rect.left) * scaleX, y: (e.clientY - rect.top) * scaleY, pressure: 0.5 };
+  }
+
+  function isPalmInput(e) {
+    if (!palmOn || !e.touches || e.touches.length === 0) return false;
+    if (e.touches.length > 1) return true;
+    const t = e.touches[0];
+    if (t.touchType === 'stylus') return false;
+    if (t.radiusX && t.radiusX > 30) return true;
+    return false;
+  }
+
+  // ── Draw ──
+  function startDraw(e) {
+    if (e.touches && e.touches.length > 1) return;
+    if (isPalmInput(e)) return;
+    e.preventDefault();
+    const pos = getPos(e);
+    isDrawing = true;
+    lastX = pos.x; lastY = pos.y;
+    currentPath = [{ x: pos.x, y: pos.y }];
+  }
+
+  function draw(e) {
+    if (!isDrawing) return;
+    if (isPalmInput(e)) { endDraw(); return; }
+    e.preventDefault();
+    const pos = getPos(e);
+
+    if (tool === 'eraser') {
+      const sz = penSize * 5;
+      ctx.clearRect(pos.x - sz / 2, pos.y - sz / 2, sz, sz);
+      currentPath.push({ x: pos.x, y: pos.y, eraser: true, size: sz });
+      const scaleX = wrap.clientWidth / canvas.width;
+      const scaleY = wrap.clientHeight / canvas.height;
+      eraserCursor.style.display = 'block';
+      eraserCursor.style.width = sz * scaleX + 'px';
+      eraserCursor.style.height = sz * scaleY + 'px';
+      eraserCursor.style.left = pos.x * scaleX + 'px';
+      eraserCursor.style.top = pos.y * scaleY + 'px';
+      lastX = pos.x; lastY = pos.y;
+      return;
+    }
+
+    const lw = tool === 'highlight' ? penSize * 6 : penSize;
+    ctx.lineWidth = lw;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.globalCompositeOperation = 'source-over';
+
+    if (tool === 'highlight') {
+      const hex = penColor.replace('#', '');
+      const r = parseInt(hex.substring(0, 2), 16);
+      const g = parseInt(hex.substring(2, 4), 16);
+      const b = parseInt(hex.substring(4, 6), 16);
+      ctx.strokeStyle = `rgba(${r},${g},${b},0.35)`;
+    } else {
+      ctx.strokeStyle = penColor;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY);
+    ctx.lineTo(pos.x, pos.y);
+    ctx.stroke();
+
+    currentPath.push({ x: pos.x, y: pos.y });
+    lastX = pos.x; lastY = pos.y;
+  }
+
+  function endDraw() {
+    if (!isDrawing) return;
+    isDrawing = false;
+    eraserCursor.style.display = 'none';
+    if (currentPath.length > 1) {
+      strokes.push({ path: [...currentPath], tool, color: penColor, size: penSize });
+      redoStack = [];
+      strokeCount++;
+      document.getElementById('strokeCount').textContent = `ストローク: ${strokeCount}`;
+    }
+    currentPath = [];
+  }
+
+  function redrawAll() {
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (const s of strokes) {
+      if (s.path.length < 2) continue;
+      if (s.path[0].eraser) {
+        for (const p of s.path) {
+          if (p.eraser) ctx.clearRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        }
+        continue;
+      }
+      ctx.beginPath();
+      ctx.moveTo(s.path[0].x, s.path[0].y);
+      ctx.lineWidth = s.tool === 'highlight' ? s.size * 6 : s.size;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.globalCompositeOperation = 'source-over';
+      if (s.tool === 'highlight') {
+        const hex = s.color.replace('#', '');
+        const r = parseInt(hex.substring(0, 2), 16);
+        const g = parseInt(hex.substring(2, 4), 16);
+        const b = parseInt(hex.substring(4, 6), 16);
+        ctx.strokeStyle = `rgba(${r},${g},${b},0.35)`;
+      } else {
+        ctx.strokeStyle = s.color;
+      }
+      for (let i = 1; i < s.path.length; i++) ctx.lineTo(s.path[i].x, s.path[i].y);
+      ctx.stroke();
+    }
+  }
+
+  // ── Events ──
+  canvas.addEventListener('touchstart', startDraw, { passive: false });
+  canvas.addEventListener('touchmove', draw, { passive: false });
+  canvas.addEventListener('touchend', endDraw);
+  canvas.addEventListener('touchcancel', endDraw);
+  canvas.addEventListener('mousedown', startDraw);
+  canvas.addEventListener('mousemove', draw);
+  canvas.addEventListener('mouseup', endDraw);
+  canvas.addEventListener('mouseleave', endDraw);
+
+  // ── Tool buttons ──
+  function setTool(t) {
+    tool = t;
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    const map = { pen: 'penBtn', highlight: 'highlightBtn', eraser: 'eraserBtn' };
+    document.getElementById(map[t]).classList.add('active');
+  }
+  document.getElementById('penBtn').addEventListener('click', () => setTool('pen'));
+  document.getElementById('highlightBtn').addEventListener('click', () => setTool('highlight'));
+  document.getElementById('eraserBtn').addEventListener('click', () => setTool('eraser'));
+
+  // ── Size buttons ──
+  document.querySelectorAll('.size-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      penSize = parseInt(btn.dataset.size);
+    });
+  });
+
+  // ── Color buttons ──
+  document.querySelectorAll('.color-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.color-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      penColor = btn.dataset.color;
+      if (tool === 'eraser') setTool('pen');
+    });
+  });
+
+  // ── Undo / Redo ──
+  document.getElementById('undoBtn').addEventListener('click', () => {
+    if (!strokes.length) return;
+    redoStack.push(strokes.pop());
+    strokeCount = Math.max(0, strokeCount - 1);
+    document.getElementById('strokeCount').textContent = `ストローク: ${strokeCount}`;
+    redrawAll();
+  });
+  document.getElementById('redoBtn').addEventListener('click', () => {
+    if (!redoStack.length) return;
+    strokes.push(redoStack.pop());
+    strokeCount++;
+    document.getElementById('strokeCount').textContent = `ストローク: ${strokeCount}`;
+    redrawAll();
+  });
+
+  // ── Clear ──
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    if (!confirm('キャンバスを全て消去しますか？')) return;
+    strokes = []; redoStack = []; strokeCount = 0;
+    document.getElementById('strokeCount').textContent = 'ストローク: 0';
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  });
+
+  // ── Palm toggle ──
+  const palmToggle = document.getElementById('palmToggle');
+  function updatePalmToggle() {
+    palmToggle.classList.toggle('on', palmOn);
+    palmToggle.setAttribute('aria-checked', String(palmOn));
+  }
+  palmToggle.addEventListener('click', () => { palmOn = !palmOn; updatePalmToggle(); });
+  palmToggle.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') { palmOn = !palmOn; updatePalmToggle(); }
+  });
+
+  // ── Keyboard shortcuts ──
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      document.getElementById('undoBtn').click();
+    }
+    if ((e.metaKey || e.ctrlKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+      e.preventDefault();
+      document.getElementById('redoBtn').click();
+    }
+  });
+
+  // ── Export ──
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    const link = document.createElement('a');
+    const now = new Date();
+    const ts = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
+    link.download = `handwriting_${ts}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  });
+
+  // ── Init ──
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+})();
+</script>
+</body>
+</html>
